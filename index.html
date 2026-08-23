@@ -167,29 +167,60 @@
     let lastCommandTime = 0;
 
 // AES-256-CBC шифрование
+// AES-256-CBC шифрование (нулевой IV, как на ESP32)
 async function encryptPayload(plaintext) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw', enc.encode(AES_KEY), { name: 'AES-CBC' }, false, ['encrypt']
-  );
-  const iv = new Uint8Array(16); // нулевой IV (как в ESP32)
-  const encrypted = await crypto.subtle.encrypt(
-    { name: 'AES-CBC', iv: iv }, key, enc.encode(plaintext)
-  );
-  return btoa(String.fromCharCode(...new Uint8Array(encrypted)));
+  try {
+    const enc = new TextEncoder();
+    const keyData = enc.encode(AES_KEY);
+    
+    const key = await crypto.subtle.importKey(
+      'raw', keyData, { name: 'AES-CBC' }, false, ['encrypt']
+    );
+    
+    const iv = new Uint8Array(16); // все нули, как на ESP32
+    
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-CBC', iv: iv }, key, enc.encode(plaintext)
+    );
+    
+    // Кодируем в Base64
+    const bytes = new Uint8Array(encrypted);
+    let binary = '';
+    for (let b of bytes) binary += String.fromCharCode(b);
+    return btoa(binary);
+  } catch (e) {
+    console.error('Ошибка шифрования:', e);
+    return plaintext; // fallback — отправляем открытым
+  }
 }
 
 async function decryptPayload(base64Cipher) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw', enc.encode(AES_KEY), { name: 'AES-CBC' }, false, ['decrypt']
-  );
-  const iv = new Uint8Array(16);
-  const cipher = Uint8Array.from(atob(base64Cipher), c => c.charCodeAt(0));
-  const decrypted = await crypto.subtle.decrypt(
-    { name: 'AES-CBC', iv: iv }, key, cipher
-  );
-  return new TextDecoder().decode(decrypted);
+  try {
+    const enc = new TextEncoder();
+    const keyData = enc.encode(AES_KEY);
+    
+    const key = await crypto.subtle.importKey(
+      'raw', keyData, { name: 'AES-CBC' }, false, ['decrypt']
+    );
+    
+    const iv = new Uint8Array(16);
+    
+    // Декодируем Base64
+    const binary = atob(base64Cipher);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    
+    const decrypted = await crypto.subtle.decrypt(
+      { name: 'AES-CBC', iv: iv }, key, bytes
+    );
+    
+    return new TextDecoder().decode(decrypted);
+  } catch (e) {
+    console.error('Ошибка расшифровки:', e);
+    return base64Cipher; // fallback
+  }
 }
 
 function connectMQTT() {
