@@ -158,62 +158,83 @@
     const MQTT_BROKER = 'wss://08e9e3a2d0a74f869ff81ec29af53f86.s1.eu.hivemq.cloud:8884/mqtt';
     const MQTT_USER = 'web_client';
     const MQTT_PASS = 'WebChair2026!';
+    const AES_KEY = 'MySecretKey2026ChairProject!!!';
     
     const TOPIC_COMMANDS = 'chair/commands';
     const TOPIC_STATUS = 'chair/status';
     
     let client;
     let lastCommandTime = 0;
-    
-    function connectMQTT() {
+
+// AES-256-CBC шифрование
+async function encryptPayload(plaintext) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(AES_KEY), { name: 'AES-CBC' }, false, ['encrypt']
+  );
+  const iv = new Uint8Array(16); // нулевой IV (как в ESP32)
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-CBC', iv: iv }, key, enc.encode(plaintext)
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(encrypted)));
+}
+
+async function decryptPayload(base64Cipher) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw', enc.encode(AES_KEY), { name: 'AES-CBC' }, false, ['decrypt']
+  );
+  const iv = new Uint8Array(16);
+  const cipher = Uint8Array.from(atob(base64Cipher), c => c.charCodeAt(0));
+  const decrypted = await crypto.subtle.decrypt(
+    { name: 'AES-CBC', iv: iv }, key, cipher
+  );
+  return new TextDecoder().decode(decrypted);
+}
+
+function connectMQTT() {
+  client = mqtt.connect(MQTT_BROKER, {
+    username: MQTT_USER, password: MQTT_PASS,
+    clientId: 'web_' + Math.random().toString(16).substr(2, 8),
+    clean: true, reconnectPeriod: 5000
+  });
+  
+  client.on('connect', () => {
+    document.getElementById('statusDot').classList.add('online');
+    document.getElementById('statusText').textContent = 'Подключено';
+    client.subscribe(TOPIC_STATUS);
+  });
+  
+  client.on('message', async (topic, message) => {
+    if (topic === TOPIC_STATUS) {
       try {
-        client = mqtt.connect(MQTT_BROKER, {
-          username: MQTT_USER,
-          password: MQTT_PASS,
-          clientId: 'web_' + Math.random().toString(16).substr(2, 8),
-          clean: true,
-          reconnectPeriod: 5000
-        });
-        
-        client.on('connect', () => {
-          console.log('✅ MQTT подключен');
-          document.getElementById('statusDot').classList.add('online');
-          document.getElementById('statusText').textContent = 'Подключено';
-          hideError();
-          client.subscribe(TOPIC_STATUS);
-        });
-        
-        client.on('message', (topic, message) => {
-          if (topic === TOPIC_STATUS) {
-            try {
-              const data = JSON.parse(message.toString());
-              updateUI(data);
-              
-              // Измеряем задержку
-              if (lastCommandTime > 0) {
-                const latency = Date.now() - lastCommandTime;
-                document.getElementById('latencyDisplay').textContent = `Задержка: ${latency} мс`;
-                lastCommandTime = 0; // Сбрасываем
-              }
-            } catch (e) {
-              console.error('Ошибка парсинга JSON:', e);
-            }
-          }
-        });
-        
-        client.on('error', (err) => {
-          console.error('MQTT ошибка:', err);
-          showError('Ошибка подключения: ' + err.message);
-        });
-        
-        client.on('offline', () => {
-          document.getElementById('statusDot').classList.remove('online');
-          document.getElementById('statusText').textContent = 'Отключено';
-        });
+        const decrypted = await decryptPayload(message.toString());
+        const data = JSON.parse(decrypted);
+        updateUI(data);
+        if (lastCommandTime > 0) {
+          const latency = Date.now() - lastCommandTime;
+          document.getElementById('latencyDisplay').textContent = `Задержка: ${latency} мс`;
+          lastCommandTime = 0;
+        }
       } catch (e) {
-        showError('Не удалось подключиться: ' + e.message);
+        console.error('Ошибка расшифровки:', e);
       }
     }
+  });
+  
+  client.on('offline', () => {
+    document.getElementById('statusDot').classList.remove('online');
+    document.getElementById('statusText').textContent = 'Отключено';
+  });
+}
+
+async function sendCommand(action) {
+  if (!client || !client.connected) return;
+  const command = JSON.stringify({ action: action, timestamp: Date.now() });
+  const encrypted = await encryptPayload(command);
+  client.publish(TOPIC_COMMANDS, encrypted);
+  lastCommandTime = Date.now();
+}
     
     function sendCommand(action) {
       if (!client || !client.connected) {
