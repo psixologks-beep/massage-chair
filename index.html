@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Массажное кресло - Пульт управления</title>
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -154,171 +154,163 @@
     </div>
   </div>
 
-  <script>
-    const MQTT_BROKER = 'wss://08e9e3a2d0a74f869ff81ec29af53f86.s1.eu.hivemq.cloud:8884/mqtt';
-    const MQTT_USER = 'web_client';
-    const MQTT_PASS = 'WebChair2026!';
-    const AES_KEY = 'ChairProject2026SecretKeyAES256!';
-    
-    const TOPIC_COMMANDS = 'chair/commands';
-    const TOPIC_STATUS = 'chair/status';
-    
-    let client;
-    let lastCommandTime = 0;
 
-// AES-256-CBC шифрование
-// AES-256-CBC шифрование (нулевой IV, как на ESP32)
-async function encryptPayload(plaintext) {
-  try {
-    const enc = new TextEncoder();
-    const keyData = enc.encode(AES_KEY);
-    
-    const key = await crypto.subtle.importKey(
-      'raw', keyData, { name: 'AES-CBC' }, false, ['encrypt']
-    );
-    
-    const iv = new Uint8Array(16); // все нули, как на ESP32
-    
-    const encrypted = await crypto.subtle.encrypt(
-      { name: 'AES-CBC', iv: iv }, key, enc.encode(plaintext)
-    );
-    
-    // Кодируем в Base64
-    const bytes = new Uint8Array(encrypted);
-    let binary = '';
-    for (let b of bytes) binary += String.fromCharCode(b);
-    return btoa(binary);
-  } catch (e) {
-    console.error('Ошибка шифрования:', e);
-    return plaintext; // fallback — отправляем открытым
+<script>
+  // === НАСТРОЙКИ MQTT ===
+  const MQTT_BROKER = 'wss://08e9e3a2d0a74f869ff81ec29af53f86.s1.eu.hivemq.cloud:8884/mqtt';
+  const MQTT_USER = 'web_client';
+  const MQTT_PASS = 'WebClient2026!';
+  const AES_KEY = 'ChairProject2026SecretKeyAES256!';
+  
+  const TOPIC_COMMANDS = 'chair/commands';
+  const TOPIC_STATUS = 'chair/status';
+  
+  let client;
+  let lastCommandTime = 0;
+  
+  // === AES-256-CBC шифрование через CryptoJS ===
+  function encryptPayload(plaintext) {
+    try {
+      const key = CryptoJS.enc.Utf8.parse(AES_KEY);
+      const iv = CryptoJS.lib.WordArray.create([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]);
+      
+      const encrypted = CryptoJS.AES.encrypt(plaintext, key, {
+        iv: iv,
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7
+      });
+      
+      return encrypted.toString();
+    } catch (e) {
+      console.error('Ошибка шифрования:', e);
+      return plaintext;
+    }
   }
-}
-
-async function decryptPayload(base64Cipher) {
-  try {
-    const enc = new TextEncoder();
-    const keyData = enc.encode(AES_KEY);
-    
-    const key = await crypto.subtle.importKey(
-      'raw', keyData, { name: 'AES-CBC' }, false, ['decrypt']
-    );
-    
-    const iv = new Uint8Array(16);
-    
-    // Декодируем Base64
-    const binary = atob(base64Cipher);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+  
+  function decryptPayload(base64Cipher) {
+    try {
+      const key = CryptoJS.enc.Utf8.parse(AES_KEY);
+      const iv = CryptoJS.lib.WordArray.create([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]);
+      
+      const decrypted = CryptoJS.AES.decrypt(base64Cipher, key, {
+        iv: iv,
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7
+      });
+      
+      return decrypted.toString(CryptoJS.enc.Utf8);
+    } catch (e) {
+      console.error('Ошибка расшифровки:', e);
+      return base64Cipher;
     }
-    
-    const decrypted = await crypto.subtle.decrypt(
-      { name: 'AES-CBC', iv: iv }, key, bytes
-    );
-    
-    return new TextDecoder().decode(decrypted);
-  } catch (e) {
-    console.error('Ошибка расшифровки:', e);
-    return base64Cipher; // fallback
   }
-}
-
-function connectMQTT() {
-  client = mqtt.connect(MQTT_BROKER, {
-    username: MQTT_USER, password: MQTT_PASS,
-    clientId: 'web_' + Math.random().toString(16).substr(2, 8),
-    clean: true, reconnectPeriod: 5000
-  });
   
-  client.on('connect', () => {
-    document.getElementById('statusDot').classList.add('online');
-    document.getElementById('statusText').textContent = 'Подключено';
-    client.subscribe(TOPIC_STATUS);
-  });
-  
-  client.on('message', async (topic, message) => {
-    if (topic === TOPIC_STATUS) {
-      try {
-        const decrypted = await decryptPayload(message.toString());
-        const data = JSON.parse(decrypted);
-        updateUI(data);
-        if (lastCommandTime > 0) {
-          const latency = Date.now() - lastCommandTime;
-          document.getElementById('latencyDisplay').textContent = `Задержка: ${latency} мс`;
-          lastCommandTime = 0;
+  // === ПОДКЛЮЧЕНИЕ К MQTT ===
+  function connectMQTT() {
+    try {
+      client = mqtt.connect(MQTT_BROKER, {
+        username: MQTT_USER,
+        password: MQTT_PASS,
+        clientId: 'web_' + Math.random().toString(16).substr(2, 8),
+        clean: true,
+        reconnectPeriod: 5000
+      });
+      
+      client.on('connect', () => {
+        console.log('✅ MQTT подключен');
+        document.getElementById('statusDot').classList.add('online');
+        document.getElementById('statusText').textContent = 'Подключено';
+        hideError();
+        client.subscribe(TOPIC_STATUS);
+      });
+      
+      // === ВОТ ЭТОТ ОБРАБОТЧИК СООБЩЕНИЙ ===
+      client.on('message', (topic, message) => {
+        if (topic === TOPIC_STATUS) {
+          try {
+            const decrypted = decryptPayload(message.toString());
+            const data = JSON.parse(decrypted);
+            updateUI(data);
+            
+            if (lastCommandTime > 0) {
+              const latency = Date.now() - lastCommandTime;
+              document.getElementById('latencyDisplay').textContent = `Задержка: ${latency} мс`;
+              lastCommandTime = 0;
+            }
+          } catch (e) {
+            console.error('Ошибка обработки сообщения:', e);
+          }
         }
-      } catch (e) {
-        console.error('Ошибка расшифровки:', e);
-      }
+      });
+      
+      client.on('error', (err) => {
+        console.error('MQTT ошибка:', err);
+        showError('Ошибка подключения: ' + err.message);
+      });
+      
+      client.on('offline', () => {
+        document.getElementById('statusDot').classList.remove('online');
+        document.getElementById('statusText').textContent = 'Отключено';
+      });
+    } catch (e) {
+      showError('Не удалось подключиться: ' + e.message);
     }
-  });
+  }
   
-  client.on('offline', () => {
-    document.getElementById('statusDot').classList.remove('online');
-    document.getElementById('statusText').textContent = 'Отключено';
-  });
-}
-
-async function sendCommand(action) {
-  if (!client || !client.connected) return;
-  const command = JSON.stringify({ action: action, timestamp: Date.now() });
-  const encrypted = await encryptPayload(command);
-  client.publish(TOPIC_COMMANDS, encrypted);
-  lastCommandTime = Date.now();
-}
-    
-    function sendCommand(action) {
-      if (!client || !client.connected) {
-        showError('Не подключено к MQTT!');
-        return;
-      }
-      const command = { action: action, timestamp: Date.now() };
-      client.publish(TOPIC_COMMANDS, JSON.stringify(command));
-      lastCommandTime = Date.now(); // Запоминаем время отправки
-      document.getElementById('latencyDisplay').textContent = 'Задержка: отправка...';
+  // === ОТПРАВКА КОМАНД ===
+  function sendCommand(action) {
+    if (!client || !client.connected) {
+      showError('Не подключено к MQTT!');
+      return;
     }
+    const command = JSON.stringify({ action: action, timestamp: Date.now() });
+    const encrypted = encryptPayload(command);
+    console.log('📤 Отправка (зашифровано):', encrypted.substring(0, 50) + '...');
+    client.publish(TOPIC_COMMANDS, encrypted);
+    lastCommandTime = Date.now();
+    document.getElementById('latencyDisplay').textContent = 'Задержка: отправка...';
+  }
+  
+  // === ОБНОВЛЕНИЕ ИНТЕРФЕЙСА ===
+  function updateUI(data) {
+    document.getElementById('chairStatus').textContent = data.chairOn ? 'Включено ✅' : 'Выключено ❌';
+    document.getElementById('chairStatus').className = 'value' + (data.chairOn ? ' active' : '');
     
-    function updateUI(data) {
-      // Обновляем статусы
-      document.getElementById('chairStatus').textContent = data.chairOn ? 'Включено ✅' : 'Выключено ❌';
-      document.getElementById('chairStatus').className = 'value' + (data.chairOn ? ' active' : '');
-      
-      document.getElementById('spineStatus').textContent = data.spineOn ? 'Вкл ✅' : 'Выкл';
-      document.getElementById('spineStatus').className = 'value' + (data.spineOn ? ' active' : '');
-      
-      document.getElementById('seatStatus').textContent = data.seatOn ? 'Вкл ✅' : 'Выкл';
-      document.getElementById('seatStatus').className = 'value' + (data.seatOn ? ' active' : '');
-      
-      document.getElementById('legsStatus').textContent = data.legsOn ? 'Вкл ✅' : 'Выкл';
-      document.getElementById('legsStatus').className = 'value' + (data.legsOn ? ' active' : '');
-      
-      document.getElementById('modeDisplay').textContent = data.mode || 0;
-      document.getElementById('intensityDisplay').textContent = data.intensity || 1;
-      document.getElementById('powerBtnText').textContent = data.chairOn ? 'ВЫКЛЮЧИТЬ' : 'ВКЛЮЧИТЬ';
-      
-      // Обновляем индикаторы интенсивности
-      const intensity = data.intensity || 1;
-      for (let i = 1; i <= 3; i++) {
-        const dot = document.getElementById('int' + i);
-        if (i <= intensity) {
-          dot.classList.add('active');
-        } else {
-          dot.classList.remove('active');
-        }
+    document.getElementById('spineStatus').textContent = data.spineOn ? 'Вкл ✅' : 'Выкл';
+    document.getElementById('spineStatus').className = 'value' + (data.spineOn ? ' active' : '');
+    
+    document.getElementById('seatStatus').textContent = data.seatOn ? 'Вкл ✅' : 'Выкл';
+    document.getElementById('seatStatus').className = 'value' + (data.seatOn ? ' active' : '');
+    
+    document.getElementById('legsStatus').textContent = data.legsOn ? 'Вкл ✅' : 'Выкл';
+    document.getElementById('legsStatus').className = 'value' + (data.legsOn ? ' active' : '');
+    
+    document.getElementById('modeDisplay').textContent = data.mode || 0;
+    document.getElementById('intensityDisplay').textContent = data.intensity || 1;
+    document.getElementById('powerBtnText').textContent = data.chairOn ? 'ВЫКЛЮЧИТЬ' : 'ВКЛЮЧИТЬ';
+    
+    const intensity = data.intensity || 1;
+    for (let i = 1; i <= 3; i++) {
+      const dot = document.getElementById('int' + i);
+      if (i <= intensity) {
+        dot.classList.add('active');
+      } else {
+        dot.classList.remove('active');
       }
     }
-    
-    function showError(msg) {
-      const box = document.getElementById('errorBox');
-      box.textContent = '⚠️ ' + msg;
-      box.style.display = 'block';
-    }
-    
-    function hideError() {
-      document.getElementById('errorBox').style.display = 'none';
-    }
-    
-    window.addEventListener('load', connectMQTT);
-  </script>
+  }
+  
+  function showError(msg) {
+    const box = document.getElementById('errorBox');
+    box.textContent = '⚠️ ' + msg;
+    box.style.display = 'block';
+  }
+  
+  function hideError() {
+    document.getElementById('errorBox').style.display = 'none';
+  }
+  
+  window.addEventListener('load', connectMQTT);
+</script>
 </body>
 </html>
