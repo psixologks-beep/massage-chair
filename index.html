@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Массажное кресло - Пульт управления</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -168,53 +167,26 @@
     let client;
     let lastCommandTime = 0;
     
-// === AES ШИФРОВАНИЕ (RAW формат, совместимый с ESP32) ===
-function encryptPayload(plaintext) {
-  try {
-    const key = CryptoJS.enc.Utf8.parse(AES_KEY);
-    const iv = CryptoJS.lib.WordArray.create([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]);
-    
-    // Шифруем
-    const encrypted = CryptoJS.AES.encrypt(plaintext, key, {
-      iv: iv,
-      mode: CryptoJS.mode.CBC,
-      padding: CryptoJS.pad.Pkcs7,
-      format: CryptoJS.format.OpenSSL  // ← ВАЖНО: используем OpenSSL формат
-    });
-    
-    // Извлекаем ТОЛЬКО ciphertext (без префикса Salted__)
-    const ciphertext = encrypted.ciphertext.toString(CryptoJS.enc.Base64);
-    return ciphertext;
-  } catch (e) {
-    console.error('Ошибка шифрования:', e);
-    return plaintext;
+// === XOR ШИФРОВАНИЕ ===
+function xorEncrypt(text, key) {
+  let result = '';
+  for (let i = 0; i < text.length; i++) {
+    result += String.fromCharCode(text.charCodeAt(i) ^ key.charCodeAt(i % key.length));
   }
+  return btoa(result); // Base64
 }
 
-function decryptPayload(base64Cipher) {
+function xorDecrypt(base64Text, key) {
   try {
-    const key = CryptoJS.enc.Utf8.parse(AES_KEY);
-    const iv = CryptoJS.lib.WordArray.create([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]);
-    
-    // Преобразуем Base64 в WordArray
-    const ciphertext = CryptoJS.enc.Base64.parse(base64Cipher);
-    
-    // Создаём объект CipherParams
-    const cipherParams = CryptoJS.lib.CipherParams.create({
-      ciphertext: ciphertext
-    });
-    
-    // Расшифровываем
-    const decrypted = CryptoJS.AES.decrypt(cipherParams, key, {
-      iv: iv,
-      mode: CryptoJS.mode.CBC,
-      padding: CryptoJS.pad.Pkcs7
-    });
-    
-    return decrypted.toString(CryptoJS.enc.Utf8);
+    const text = atob(base64Text);
+    let result = '';
+    for (let i = 0; i < text.length; i++) {
+      result += String.fromCharCode(text.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+    }
+    return result;
   } catch (e) {
     console.error('Ошибка расшифровки:', e);
-    return base64Cipher;
+    return base64Text;
   }
 }
     
@@ -237,24 +209,24 @@ function decryptPayload(base64Cipher) {
           client.subscribe(TOPIC_STATUS);
         });
         
-        client.on('message', (topic, message) => {
-          if (topic === TOPIC_STATUS) {
-            try {
-              const decrypted = decryptPayload(message.toString());
-              console.log('📥 Расшифровано:', decrypted);
-              const data = JSON.parse(decrypted);
-              updateUI(data);
-              
-              if (lastCommandTime > 0) {
-                const latency = Date.now() - lastCommandTime;
-                document.getElementById('latencyDisplay').textContent = `Задержка: ${latency} мс`;
-                lastCommandTime = 0;
-              }
-            } catch (e) {
-              console.error('Ошибка обработки:', e);
-            }
-          }
-        });
+client.on('message', (topic, message) => {
+  if (topic === TOPIC_STATUS) {
+    try {
+      const decrypted = xorDecrypt(message.toString(), AES_KEY);
+      console.log(' Расшифровано:', decrypted);
+      const data = JSON.parse(decrypted);
+      updateUI(data);
+      
+      if (lastCommandTime > 0) {
+        const latency = Date.now() - lastCommandTime;
+        document.getElementById('latencyDisplay').textContent = `Задержка: ${latency} мс`;
+        lastCommandTime = 0;
+      }
+    } catch (e) {
+      console.error('Ошибка обработки:', e);
+    }
+  }
+});
         
         client.on('error', (err) => {
           console.error('MQTT ошибка:', err);
@@ -272,17 +244,17 @@ function decryptPayload(base64Cipher) {
     
     // === ОТПРАВКА КОМАНД ===
     function sendCommand(action) {
-      if (!client || !client.connected) {
-        showError('Не подключено к MQTT!');
-        return;
-      }
-      const command = JSON.stringify({ action: action, timestamp: Date.now() });
-      const encrypted = encryptPayload(command);
-      console.log(' Отправка (зашифровано):', encrypted.substring(0, 50) + '...');
-      client.publish(TOPIC_COMMANDS, encrypted);
-      lastCommandTime = Date.now();
-      document.getElementById('latencyDisplay').textContent = 'Задержка: отправка...';
-    }
+  if (!client || !client.connected) {
+    showError('Не подключено к MQTT!');
+    return;
+  }
+  const command = JSON.stringify({ action: action, timestamp: Date.now() });
+  const encrypted = xorEncrypt(command, AES_KEY);
+  console.log('📤 Отправка (зашифровано):', encrypted.substring(0, 50) + '...');
+  client.publish(TOPIC_COMMANDS, encrypted);
+  lastCommandTime = Date.now();
+  document.getElementById('latencyDisplay').textContent = 'Задержка: отправка...';
+}
     
     // === ОБНОВЛЕНИЕ ИНТЕРФЕЙСА ===
     function updateUI(data) {
