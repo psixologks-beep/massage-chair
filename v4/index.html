@@ -1,0 +1,66 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src wss://*.hivemq.cloud:8884; base-uri 'none'; form-action 'none'">
+<title>Массажное кресло · Пульт управления</title>
+<link rel="stylesheet" href="style.css">
+<main>
+<header><h1>🪑 Массажное кресло</h1><small>Пульт управления · ESP32 · 4.4а</small></header>
+<section id="login"><h2>Подключение к макету</h2>
+<label>Файл UIRS4.profile<input type="file" id="file" accept=".profile"></label>
+<label>Фраза для открытия профиля<input id="pass" autocomplete="off" type="password"></label>
+<button id="connect">Подключиться</button>
+<small>Выбери зашифрованный профиль. Файл secrets.h нужен только для прошивки.</small></section>
+<p id="msg" role="status"></p>
+<div id="dash" hidden>
+<section class="network"><dl>
+<div><dt>Брокер HiveMQ</dt><dd id="broker">—</dd></div>
+<div><dt>ESP32</dt><dd id="esp">—</dd></div>
+
+<div><dt>Запрос <span id="number">—</span></dt><dd id="rtt">—</dd></div>
+</dl></section>
+<div id="controls">
+<section>
+<h2>🔌 Питание кресла <span class="value" id="powerState">—</span></h2>
+<button class="power" id="power" disabled>Ожидание данных</button>
+</section>
+<section>
+<h2>💆 Зоны массажа</h2>
+<div class="row">
+<div class="zone"><b>Спинка</b><span id="z0">—</span></div>
+<button class="yes" id="on0" aria-label="Спинка ВКЛ" disabled>ВКЛ</button>
+<button class="no" id="off0" aria-label="Спинка ВЫКЛ" disabled>ВЫКЛ</button></div>
+<div class="row">
+<div class="zone"><b>Сиденье</b><span id="z1">—</span></div>
+<button class="yes" id="on1" aria-label="Сиденье ВКЛ" disabled>ВКЛ</button>
+<button class="no" id="off1" aria-label="Сиденье ВЫКЛ" disabled>ВЫКЛ</button></div>
+<div class="row">
+<div class="zone"><b>Ноги</b><span id="z2">—</span></div>
+<button class="yes" id="on2" aria-label="Ноги ВКЛ" disabled>ВКЛ</button>
+<button class="no" id="off2" aria-label="Ноги ВЫКЛ" disabled>ВЫКЛ</button></div>
+
+</section>
+<section>
+<h2>🎯 Режимы</h2>
+<p id="preset">—</p>
+<button id="mode" disabled>Следующий режим</button>
+</section>
+<section>
+<h2>⚡ Интенсивность <span class="value" id="level">—</span></h2>
+<div class="pair"><button class="yes" id="up" disabled>+ Увеличить</button>
+<button class="no" id="down" disabled>− Уменьшить</button></div>
+<div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+</section>
+</div>
+<details><summary>Состояние макета и связь</summary>
+<section>
+<dl><div><dt>Версия состояния</dt><dd id="rev">—</dd></div><div><dt>Последнее изменение</dt><dd id="src">—</dd></div><div><dt>После запуска</dt><dd id="uptime">—</dd></div>
+<div><dt>Свободная память</dt><dd id="heap">—</dd></div>
+<div><dt>Минимум памяти</dt><dd id="low">—</dd></div>
+<div><dt>Обновлено</dt><dd id="when">—</dd></div></dl>
+<div class="keys"><span id="k0">SW1</span><span id="k1">SW2</span><span id="k2">SW3</span></div>
+<p id="keys">—</p>
+<button id="read" disabled>Прочитать состояние</button>
+<small>Показано состояние выходов по данным ESP32. У контактов реле нет отдельного датчика.</small>
+</section></details>
+<button id="exit">Отключиться и закрыть профиль</button></div>
+</main><script src="mqtt.min.js"></script><script src="profile.js"></script><script src="read.js"></script></html>
