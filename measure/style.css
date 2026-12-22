@@ -1,0 +1,28 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;background:#11182d;color:#eef3ff;font:16px/1.45 system-ui,sans-serif}
+body{margin:0;background:linear-gradient(145deg,#191932,#122341);min-height:100vh;padding:24px 12px}
+main{width:min(100%,580px);margin:auto}header{margin-bottom:20px}header span{font-size:12px;letter-spacing:.09em;color:#95b9e8;font-weight:650}
+h1{font-size:clamp(23px,5vw,32px);line-height:1.13;color:#ff728d;margin:9px 0}
+h2{font-size:20px;margin:0 0 14px}h3{font-size:16px;margin:20px 0 8px}
+p{margin:9px 0;color:#d1dcf0}small,footer{font-size:14px;color:#b9c9e6}
+section{padding:clamp(14px,4vw,23px);background:#ffffff08;border:1px solid #ffffff24;border-radius:16px;margin:14px 0}
+.live{background:#0002;padding-block:12px}
+#msg,#note{color:#ffdc91;overflow-wrap:anywhere}.ok,#msg.ok,#note.ok{color:#77f2c0}
+label{display:block;color:#d7e3fd}
+input,button,select{display:block;width:100%;min-width:0;font:inherit;border:1px solid #ffffff40;border-radius:10px;padding:11px 9px;margin:5px 0 13px;color:white;background:#101933}
+input[type=file]{font-size:14px}input[type=file]::file-selector-button{padding:7px;border-radius:6px;border:0;margin-right:8px;background:#364f77;color:white}
+button{background:#c82749;border:0;font-weight:650;cursor:pointer;margin-top:14px;min-height:46px}
+button:disabled{opacity:.5;cursor:default}
+button:enabled:hover{filter:brightness(1.13)}
+button.quiet{background:#19243e;border:1px solid #677b9b;color:#dce7ff}
+#export{background:#087753}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+dl{margin:0}dl div{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;padding:6px 0;flex-wrap:wrap}
+dt{color:#c3d0eb}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+progress{display:block;width:100%;height:14px;accent-color:#36d398}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:5px 0 12px}
+td,th{padding:7px 3px;text-align:right;border-bottom:1px solid #ffffff23}
+td:first-child,th:first-child{text-align:left}th{font-size:14px;color:#c3d0eb}
+footer{padding-top:10px}
+@media(max-width:420px){body{padding:16px 9px}table,dl,.opts{font-size:14px}th{font-size:13px}select{font-size:15px}.opts{column-gap:8px}#mode{font-size:14px}}
